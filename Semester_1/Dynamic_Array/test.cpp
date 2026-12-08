@@ -31,6 +31,23 @@ namespace {
         int value_ = 0;
     };
 
+    // Тип без операторов присваивания: сдвиг должен работать через конструкторы.
+    class CopyConstructibleNoAssign {
+    public:
+        explicit CopyConstructibleNoAssign(int value) : value_(value) {}
+        CopyConstructibleNoAssign(const CopyConstructibleNoAssign& other)
+            : value_(other.value_) {}
+        CopyConstructibleNoAssign(CopyConstructibleNoAssign&& other) noexcept
+            : value_(other.value_) {}
+        CopyConstructibleNoAssign& operator=(const CopyConstructibleNoAssign&) = delete;
+        CopyConstructibleNoAssign& operator=(CopyConstructibleNoAssign&&) = delete;
+
+        int value() const { return value_; }
+
+    private:
+        int value_ = 0;
+    };
+
     // Проверяет, что конструктор по умолчанию создаёт пустой массив с ёмкостью 8.
     TEST(ArrayTest, DefaultConstructorIsEmpty) {
         Array<int> a;
@@ -311,7 +328,6 @@ namespace {
             a.insert(Tracked(i));
         }
 
-        // После восьми вставок capacity выросла 1 -> 2 -> 4 -> 8.
         ASSERT_EQ(8, a.size());
         EXPECT_EQ(8, a.capacity());
         EXPECT_EQ(8, Tracked::live_count);
@@ -319,7 +335,6 @@ namespace {
             EXPECT_EQ(i, a[i].value()) << "index " << i;
         }
 
-        // Девятая вставка гарантированно вызывает релокацию: 8 -> 16.
         a.insert(Tracked(8));
 
         ASSERT_EQ(9, a.size());
@@ -336,7 +351,7 @@ namespace {
         a.insert(1);
         a.insert(2);
         a.insert(3);
-        a.insert(0, a[2]);  // value ссылается внутрь массива
+        a.insert(0, a[2]);
         ASSERT_EQ(4, a.size());
         EXPECT_EQ(3, a[0]);
         EXPECT_EQ(1, a[1]);
@@ -349,7 +364,7 @@ namespace {
         Array<int> a(2);
         a.insert(1);
         a.insert(2);
-        a.insert(0, a[1]);  // одновременно и рост, и сдвиг
+        a.insert(0, a[1]);
         ASSERT_EQ(3, a.size());
         EXPECT_EQ(2, a[0]);
         EXPECT_EQ(1, a[1]);
@@ -369,6 +384,50 @@ namespace {
         a.remove(0);
         ASSERT_EQ(1, a.size());
         EXPECT_EQ("alpha", a[0]);
+    }
+
+    // Проверяет рост буфера на std::string и сохранность строк после релокации.
+    TEST(ArrayTest, StringGrowthPreservesValues) {
+        Array<std::string> a(1);
+        for (int i = 0; i < 20; ++i) {
+            a.insert(std::string("str") + std::to_string(i));
+        }
+
+        ASSERT_EQ(20, a.size());
+        EXPECT_GE(a.capacity(), 20);
+        for (int i = 0; i < 20; ++i) {
+            EXPECT_EQ(std::string("str") + std::to_string(i), a[i])
+                << "index " << i;
+        }
+
+        Array<std::string> copy(a);
+        ASSERT_EQ(20, copy.size());
+        copy[0] = "changed";
+        EXPECT_EQ("str0", a[0]);
+        EXPECT_EQ("changed", copy[0]);
+
+        a.remove(0);
+        ASSERT_EQ(19, a.size());
+        EXPECT_EQ("str1", a[0]);
+    }
+
+    // Проверяет, что вставка и удаление не требуют оператора присваивания.
+    TEST(ArrayTest, ShiftUsesConstructorsInsteadOfAssignment) {
+        Array<CopyConstructibleNoAssign> a(1);
+        a.insert(CopyConstructibleNoAssign(1));
+        a.insert(CopyConstructibleNoAssign(2));
+        a.insert(0, CopyConstructibleNoAssign(0));
+
+        ASSERT_EQ(3, a.size());
+        EXPECT_EQ(0, a[0].value());
+        EXPECT_EQ(1, a[1].value());
+        EXPECT_EQ(2, a[2].value());
+
+        a.remove(1);
+
+        ASSERT_EQ(2, a.size());
+        EXPECT_EQ(0, a[0].value());
+        EXPECT_EQ(2, a[1].value());
     }
 
     // Интеграционный тест: вставка, изменение, обход итератором.

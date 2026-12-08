@@ -24,12 +24,11 @@ namespace dynamic_array {
         static void DestroyRange(T* data, int count);
 
         static void ConstructMoving(T* destination, T& source);
-        static void AssignMoving(T* destination, T& source);
 
         void Grow();
 
         bool Contains(const T* element) const;
-    
+
     public:
 
         static constexpr int kDefaultCapacity = 8;
@@ -80,7 +79,6 @@ namespace dynamic_array {
         void swap(Array& other) noexcept;
     };
 
-    // Работа с памятью
 
     template <typename T>
     T* Array<T>::Allocate(int capacity) {
@@ -88,8 +86,7 @@ namespace dynamic_array {
         const std::size_t bytes = sizeof(T) * static_cast<std::size_t>(capacity);
         void* raw = std::malloc(bytes);
         if (raw == nullptr) {
-            std::fprintf(stderr, "Array: cannot allocate %zu bytes\n", bytes);
-            std::abort();
+            throw std::bad_alloc();
         }
         return static_cast<T*>(raw);
     }
@@ -111,15 +108,6 @@ namespace dynamic_array {
         }
     }
 
-    template <typename T>
-    void Array<T>::AssignMoving(T* destination, T& source) {
-        if constexpr (std::is_move_assignable_v<T>) {
-            *destination = std::move(source);
-        }
-        else {
-            *destination = source;
-        }
-    }
 
     template <typename T>
     void Array<T>::Grow() {
@@ -140,7 +128,6 @@ namespace dynamic_array {
         return size_ > 0 && element >= data_ && element < data_ + size_;
     }
 
-    // Особые функции-члены
 
     template <typename T>
     void Array<T>::swap(Array& other) noexcept {
@@ -154,7 +141,7 @@ namespace dynamic_array {
 
     template <typename T>
     Array<T>::Array(int capacity)
-        : data_(nullptr), size_(0), capacity_(capacity > 0 ? capacity : 0) {
+        : data_(nullptr), size_(0), capacity_(capacity) {
         if (capacity < 0) {
             std::fprintf(stderr,
                 "Array: capacity must be non-negative, got %d\n",
@@ -210,7 +197,6 @@ namespace dynamic_array {
         return *this;
     }
 
-    // Вставка и удаление
 
     template <typename T>
     int Array<T>::insert(const T& value) {
@@ -239,9 +225,11 @@ namespace dynamic_array {
 
         ConstructMoving(data_ + size_, data_[size_ - 1]);
         for (int i = size_ - 1; i > index; --i) {
-            AssignMoving(data_ + i, data_[i - 1]);
+            data_[i].~T();
+            ConstructMoving(data_ + i, data_[i - 1]);
         }
-        data_[index] = source;
+        data_[index].~T();
+        new (data_ + index) T(source);
         ++size_;
         return index;
     }
@@ -251,13 +239,13 @@ namespace dynamic_array {
         assert(index >= 0 && index < size_);
 
         for (int i = index; i + 1 < size_; ++i) {
-            AssignMoving(data_ + i, data_[i + 1]);
+            data_[i].~T();
+            ConstructMoving(data_ + i, data_[i + 1]);
         }
         data_[size_ - 1].~T();
         --size_;
     }
 
-    // Доступ по индексу
 
     template <typename T>
     const T& Array<T>::operator[](int index) const {
@@ -273,7 +261,6 @@ namespace dynamic_array {
         return data_[index];
     }
 
-    // Итератор
 
     template <typename T>
     template <bool IsConst>
