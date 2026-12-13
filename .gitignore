@@ -78,3 +78,13 @@ compile_commands.json
 # OS
 Thumbs.db
 .DS_Store
+
+# Generated project outputs
+Semester_1/Dice/Dice/data/*.csv
+Semester_1/Dice/Dice/data/charts/*.png
+!Semester_1/Dice/Dice/data/charts/distributions.png
+Semester_1/Quick_Sort/results/*.csv
+Semester_1/Quick_Sort/results/*.png
+!Semester_1/Quick_Sort/results/quick_sort_results.png
+!Semester_1/Quick_Sort/results/quick_sort_vs_std.png
+Semester_1/Quick_Sort/results/threshold.txt
